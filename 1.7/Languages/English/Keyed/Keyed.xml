@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
-  <VGE2CE_ThrustersStillActive>Cannot land here: enemy thrusters are still operational. Destroy all thrusters first.</VGE2CE_ThrustersStillActive>
+  <VGE2CE_GravshipStillMobile>Cannot land here: enemy gravship is still mobile. Destroy the engine, pilot controls, or all thrusters, or deplete all astrofuel first.</VGE2CE_GravshipStillMobile>
 </LanguageData>

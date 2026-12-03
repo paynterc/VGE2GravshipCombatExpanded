@@ -26,5 +26,9 @@
       <HintPath>/Users/cp/Library/Application Support/Steam/steamapps/workshop/content/294100/3799737423/1.7/Assemblies/VanillaGravshipExpanded2.dll</HintPath>
       <Private>False</Private>
     </Reference>
+    <Reference Include="PipeSystem">
+      <HintPath>/Users/cp/Library/Application Support/Steam/steamapps/workshop/content/294100/2023507013/1.7/Assemblies/PipeSystem.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
   </ItemGroup>
 </Project>

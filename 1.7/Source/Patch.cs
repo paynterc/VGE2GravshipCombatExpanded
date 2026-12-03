@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
+using PipeSystem;
 using RimWorld;
 using RimWorld.Planet;
 using VanillaGravshipExpanded;
@@ -16,10 +17,6 @@ namespace VGE2GravshipCombatExpanded
         {
             var harmony = new Harmony("local.vge2.gravshipcombatexpanded");
 
-            // SettlementProximityGoodwillUtility.CheckConfirmSettle is the point
-            // VGE1 hooks into to intercept world-tile selection for gravship launches.
-            // We add a Prefix that runs first to block landing on a WarPlatform tile
-            // while any enemy thrusters remain standing.
             var original = AccessTools.Method(typeof(SettlementProximityGoodwillUtility), "CheckConfirmSettle");
 
             if (original == null)
@@ -28,18 +25,22 @@ namespace VGE2GravshipCombatExpanded
                 return;
             }
 
-            var prefix = new HarmonyMethod(typeof(Patch_BlockDestinationWithActiveThrusters), nameof(Patch_BlockDestinationWithActiveThrusters.Prefix));
+            var prefix = new HarmonyMethod(typeof(Patch_BlockMobileEnemyGravship), nameof(Patch_BlockMobileEnemyGravship.Prefix));
             harmony.Patch(original, prefix: prefix);
             Log.Message("[VGE2GravshipCombatExpanded] Loaded.");
         }
     }
 
-    public static class Patch_BlockDestinationWithActiveThrusters
+    public static class Patch_BlockMobileEnemyGravship
     {
-        // Harmony maps prefix parameters by name. The method signature is:
-        //   CheckConfirmSettle(PlanetTile tile, ref Action settleAction, Action cancelAction, Building_GravEngine gravEngine)
-        // gravEngine is non-null only during a gravship launch (VGE1 sets it).
-        // We skip the check for non-gravship actions so regular settler behavior is unaffected.
+        // Covers gravjumper (cockpit), gravship (console), gravhulk (bridge).
+        private static readonly HashSet<string> PilotDefNames = new HashSet<string>
+        {
+            "VGE_EnemyPilotCockpit",
+            "VGE_EnemyPilotConsole",
+            "VGE_EnemyPilotBridge",
+        };
+
         public static bool Prefix(PlanetTile tile, Action cancelAction, Building_GravEngine gravEngine)
         {
             if (gravEngine == null)
@@ -49,17 +50,42 @@ namespace VGE2GravshipCombatExpanded
             if (mapParent is not MapParent_WarPlatform warPlatform || !warPlatform.HasMap)
                 return true;
 
-            foreach (var building in warPlatform.Map.listerBuildings.allBuildingsNonColonist)
-            {
-                if (!building.Destroyed && building.def.HasModExtension<EnemyThrusterExtension>())
-                {
-                    Messages.Message("VGE2CE_ThrustersStillActive".Translate(), MessageTypeDefOf.RejectInput, false);
-                    cancelAction?.Invoke();
-                    return false;
-                }
-            }
+            if (IsImmobile(warPlatform.Map))
+                return true;
 
-            return true;
+            Messages.Message("VGE2CE_GravshipStillMobile".Translate(), MessageTypeDefOf.RejectInput, false);
+            cancelAction?.Invoke();
+            return false;
+        }
+
+        // The enemy ship is considered immobile — and boarding it is allowed — if ANY of:
+        //   • its engine is destroyed
+        //   • all pilot controls (console/cockpit/bridge) are destroyed
+        //   • all thrusters are destroyed
+        //   • all astrofuel storage is depleted
+        private static bool IsImmobile(Map map)
+        {
+            var buildings = map.listerBuildings.allBuildingsNonColonist;
+
+            if (!buildings.Exists(b => !b.Destroyed && b is Building_EnemyGravEngine))
+                return true;
+
+            if (!buildings.Exists(b => !b.Destroyed && PilotDefNames.Contains(b.def.defName)))
+                return true;
+
+            if (!buildings.Exists(b => !b.Destroyed && b.def.HasModExtension<EnemyThrusterExtension>()))
+                return true;
+
+            // Only check fuel if the ship actually uses astrofuel storage.
+            // Ships with electric engines have no CompResourceStorage, so the fuel
+            // condition does not apply to them.
+            var allThings = map.listerThings.AllThings;
+            var hasFuelStorage = allThings.Exists(t => t.TryGetComp<CompResourceStorage>() != null);
+            if (hasFuelStorage && !allThings.Exists(
+                t => t.TryGetComp<CompResourceStorage>() is CompResourceStorage s && s.AmountStored > 0))
+                return true;
+
+            return false;
         }
     }
 }
