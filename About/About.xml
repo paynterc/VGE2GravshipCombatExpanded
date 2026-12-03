@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>VGE2 Gravship Combat Expanded</name>
+  <author>local</author>
+  <packageId>local.vge2.gravshipcombatexpanded</packageId>
+  <supportedVersions>
+    <li>1.7</li>
+  </supportedVersions>
+  <description>Extends VGE2 gravship combat rules. Currently: prevents moving your gravship to an enemy gravship's position until all enemy thrusters have been destroyed.</description>
+  <modDependencies>
+    <li>
+      <packageId>vanillaexpanded.gravship</packageId>
+      <displayName>Vanilla Gravship Expanded - Chapter 1</displayName>
+    </li>
+    <li>
+      <packageId>vanillaexpanded.gravship2</packageId>
+      <displayName>Vanilla Gravship Expanded - Chapter 2</displayName>
+    </li>
+  </modDependencies>
+  <loadAfter>
+    <li>brrainz.harmony</li>
+    <li>vanillaexpanded.gravship</li>
+    <li>vanillaexpanded.gravship2</li>
+  </loadAfter>
+</ModMetaData>
