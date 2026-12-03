@@ -6,7 +6,7 @@
   <supportedVersions>
     <li>1.7</li>
   </supportedVersions>
-  <description>Extends VGE2 gravship combat rules. Currently: prevents moving your gravship to an enemy gravship's position until all enemy thrusters have been destroyed.</description>
+  <description>Extends VGE2 gravship combat rules. Prevents moving your gravship to an enemy gravship or gravjumper's position while it is still mobile. The enemy ship is considered immobile once any one of the following has been disabled: its engine, pilot controls, all thrusters, or all astrofuel storage.</description>
   <modDependencies>
     <li>
       <packageId>vanillaexpanded.gravship</packageId>
