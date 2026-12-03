@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using PipeSystem;
 using RimWorld;
@@ -17,16 +18,43 @@ namespace VGE2GravshipCombatExpanded
         {
             var harmony = new Harmony("local.vge2.gravshipcombatexpanded");
 
-            var original = AccessTools.Method(typeof(SettlementProximityGoodwillUtility), "CheckConfirmSettle");
-
-            if (original == null)
+            // Patch 1: block travel to mobile enemy gravship
+            var checkConfirmSettle = AccessTools.Method(typeof(SettlementProximityGoodwillUtility), "CheckConfirmSettle");
+            if (checkConfirmSettle == null)
             {
-                Log.Warning("[VGE2GravshipCombatExpanded] Could not find SettlementProximityGoodwillUtility.CheckConfirmSettle — patch not applied.");
-                return;
+                Log.Warning("[VGE2GravshipCombatExpanded] Could not find SettlementProximityGoodwillUtility.CheckConfirmSettle — travel-block patch not applied.");
+            }
+            else
+            {
+                harmony.Patch(checkConfirmSettle,
+                    prefix: new HarmonyMethod(typeof(Patch_BlockMobileEnemyGravship), nameof(Patch_BlockMobileEnemyGravship.Prefix)));
             }
 
-            var prefix = new HarmonyMethod(typeof(Patch_BlockMobileEnemyGravship), nameof(Patch_BlockMobileEnemyGravship.Prefix));
-            harmony.Patch(original, prefix: prefix);
+            // Patch 2: fog enemy gravship interior after Impact() generates the ship
+            var impact = AccessTools.Method(typeof(LandingStructure_StructureSet), "Impact");
+            if (impact == null)
+            {
+                Log.Warning("[VGE2GravshipCombatExpanded] Could not find LandingStructure_StructureSet.Impact — fog patch not applied.");
+            }
+            else
+            {
+                harmony.Patch(impact,
+                    prefix:  new HarmonyMethod(typeof(Patch_FogEnemyGravshipInterior), nameof(Patch_FogEnemyGravshipInterior.ImpactPrefix)),
+                    postfix: new HarmonyMethod(typeof(Patch_FogEnemyGravshipInterior), nameof(Patch_FogEnemyGravshipInterior.ImpactPostfix)));
+            }
+
+            // Patch 3: reveal a room when its roof is removed
+            var setRoof = AccessTools.Method(typeof(RoofGrid), "SetRoof");
+            if (setRoof == null)
+            {
+                Log.Warning("[VGE2GravshipCombatExpanded] Could not find RoofGrid.SetRoof — roof-reveal patch not applied.");
+            }
+            else
+            {
+                harmony.Patch(setRoof,
+                    postfix: new HarmonyMethod(typeof(Patch_FogEnemyGravshipInterior), nameof(Patch_FogEnemyGravshipInterior.SetRoofPostfix)));
+            }
+
             Log.Message("[VGE2GravshipCombatExpanded] Loaded.");
         }
     }
@@ -86,6 +114,75 @@ namespace VGE2GravshipCombatExpanded
                 return true;
 
             return false;
+        }
+    }
+
+    // Fog the interior of an enemy gravship when it impacts (spawns its content), then
+    // reveal each room as its roof is destroyed.
+    public static class Patch_FogEnemyGravshipInterior
+    {
+        // SetAllFogged() is internal — access it once via reflection.
+        private static readonly MethodInfo _setAllFogged =
+            AccessTools.Method(typeof(FogGrid), "SetAllFogged")
+            ?? throw new Exception("[VGE2GravshipCombatExpanded] FogGrid.SetAllFogged not found.");
+
+        // RoofGrid.map is private — cache the FieldInfo for the postfix.
+        private static readonly FieldInfo _roofGridMap =
+            AccessTools.Field(typeof(RoofGrid), "map")
+            ?? throw new Exception("[VGE2GravshipCombatExpanded] RoofGrid.map not found.");
+
+        // Map captured in the prefix, consumed in the postfix.
+        private static Map? _pendingRefogMap;
+
+        // ── Patch 2 helpers ─────────────────────────────────────────────────────
+
+        // Capture the map BEFORE Impact() runs and destroys the structure.
+        public static void ImpactPrefix(Thing __instance)
+        {
+            Map? map = __instance.Map;
+            _pendingRefogMap = (map?.Parent is MapParent_WarPlatform) ? map : null;
+        }
+
+        // After Impact() has placed buildings, unfogged everything, and self-destructed,
+        // re-fog the entire map and then flood-unfog from an exterior space cell so only
+        // the interior (behind hull walls) stays hidden.
+        public static void ImpactPostfix()
+        {
+            if (_pendingRefogMap is not Map map)
+                return;
+            _pendingRefogMap = null;
+
+            // Fog every cell on the map.
+            _setAllFogged.Invoke(map.fogGrid, null);
+
+            // Mark all fog-of-war mesh sections dirty so the view updates.
+            foreach (IntVec3 c in map.AllCells)
+                map.mapDrawer.MapMeshDirty(c, MapMeshFlagDefOf.FogOfWar);
+
+            // Flood-unfog from the map corner (always exterior space on a gravship map).
+            // The hull walls block the flood fill, leaving ship interiors fogged.
+            FloodFillerFog.FloodUnfog(IntVec3.Zero, map);
+        }
+
+        // ── Patch 3 helper ──────────────────────────────────────────────────────
+
+        // When a roof cell is removed on a warplatform map, flood-unfog from that cell
+        // so the now-open area (and any connected room accessible through the breach)
+        // becomes visible.
+        public static void SetRoofPostfix(RoofGrid __instance, IntVec3 c, RoofDef def)
+        {
+            // We only care about roof removal (def == null).
+            if (def != null)
+                return;
+
+            var map = _roofGridMap.GetValue(__instance) as Map;
+            if (map?.Parent is not MapParent_WarPlatform)
+                return;
+
+            // Only unfog if the cell is currently fogged; avoids redundant flood fills
+            // during initial structure generation (before our ImpactPostfix has run).
+            if (map.fogGrid.IsFogged(c))
+                FloodFillerFog.FloodUnfog(c, map);
         }
     }
 }
