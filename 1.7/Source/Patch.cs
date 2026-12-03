@@ -30,7 +30,19 @@ namespace VGE2GravshipCombatExpanded
                     prefix: new HarmonyMethod(typeof(Patch_BlockMobileEnemyGravship), nameof(Patch_BlockMobileEnemyGravship.Prefix)));
             }
 
-            // Patch 2: fog enemy gravship interior after Impact() generates the ship
+            // Patch 2: skip the approach animation so the interior is never briefly visible
+            var spawnSetup = AccessTools.Method(typeof(LandingStructureBase), "SpawnSetup");
+            if (spawnSetup == null)
+            {
+                Log.Warning("[VGE2GravshipCombatExpanded] Could not find LandingStructureBase.SpawnSetup — animation-skip patch not applied.");
+            }
+            else
+            {
+                harmony.Patch(spawnSetup,
+                    postfix: new HarmonyMethod(typeof(Patch_FogEnemyGravshipInterior), nameof(Patch_FogEnemyGravshipInterior.SpawnSetupPostfix)));
+            }
+
+            // Patch 4: fog enemy gravship interior after Impact() generates the ship
             var impact = AccessTools.Method(typeof(LandingStructure_StructureSet), "Impact");
             if (impact == null)
             {
@@ -43,7 +55,7 @@ namespace VGE2GravshipCombatExpanded
                     postfix: new HarmonyMethod(typeof(Patch_FogEnemyGravshipInterior), nameof(Patch_FogEnemyGravshipInterior.ImpactPostfix)));
             }
 
-            // Patch 3: reveal a room when its roof is removed
+            // Patch 5: reveal a room when its roof is removed
             var setRoof = AccessTools.Method(typeof(RoofGrid), "SetRoof");
             if (setRoof == null)
             {
@@ -134,7 +146,18 @@ namespace VGE2GravshipCombatExpanded
         // Map captured in the prefix, consumed in the postfix.
         private static Map? _pendingRefogMap;
 
-        // ── Patch 2 helpers ─────────────────────────────────────────────────────
+        // ── Patch 2: skip approach animation ────────────────────────────────────
+
+        // Set ticksToImpact = 1 so the ship impacts on the very next tick,
+        // giving the interior texture no time to be visible.
+        public static void SpawnSetupPostfix(LandingStructureBase __instance, bool respawningAfterLoad)
+        {
+            if (respawningAfterLoad) return;
+            if (__instance.Map?.Parent is not MapParent_WarPlatform) return;
+            __instance.ticksToImpact = 1;
+        }
+
+        // ── Patch 4 helpers ─────────────────────────────────────────────────────
 
         // Capture the map BEFORE Impact() runs and destroys the structure.
         public static void ImpactPrefix(Thing __instance)
@@ -164,7 +187,7 @@ namespace VGE2GravshipCombatExpanded
             FloodFillerFog.FloodUnfog(IntVec3.Zero, map);
         }
 
-        // ── Patch 3 helper ──────────────────────────────────────────────────────
+        // ── Patch 5 helper ──────────────────────────────────────────────────────
 
         // When a roof cell is removed on a warplatform map, flood-unfog from that cell
         // so the now-open area (and any connected room accessible through the breach)
