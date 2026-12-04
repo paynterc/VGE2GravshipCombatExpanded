@@ -42,19 +42,7 @@ namespace VGE2GravshipCombatExpanded
                     prefix: new HarmonyMethod(typeof(Patch_FogEnemyGravshipInterior), nameof(Patch_FogEnemyGravshipInterior.DrawAtPrefix)));
             }
 
-            // Patch 4: skip the approach animation so Impact() fires on the next tick
-            var spawnSetup = AccessTools.Method(typeof(LandingStructureBase), "SpawnSetup");
-            if (spawnSetup == null)
-            {
-                Log.Warning("[VGE2GravshipCombatExpanded] Could not find LandingStructureBase.SpawnSetup — animation-skip patch not applied.");
-            }
-            else
-            {
-                harmony.Patch(spawnSetup,
-                    postfix: new HarmonyMethod(typeof(Patch_FogEnemyGravshipInterior), nameof(Patch_FogEnemyGravshipInterior.SpawnSetupPostfix)));
-            }
-
-            // Patch 4: fog enemy gravship interior after Impact() generates the ship
+            // Patch 3: fog enemy gravship interior after Impact() generates the ship
             var impact = AccessTools.Method(typeof(LandingStructure_StructureSet), "Impact");
             if (impact == null)
             {
@@ -167,18 +155,7 @@ namespace VGE2GravshipCombatExpanded
             return __instance.Map?.Parent is not MapParent_WarPlatform;
         }
 
-        // ── Patch 4: skip approach animation ────────────────────────────────────
-
-        // Set ticksToImpact = 1 so the ship impacts on the very next tick,
-        // giving the interior texture no time to be visible.
-        public static void SpawnSetupPostfix(LandingStructureBase __instance, bool respawningAfterLoad)
-        {
-            if (respawningAfterLoad) return;
-            if (__instance.Map?.Parent is not MapParent_WarPlatform) return;
-            __instance.ticksToImpact = 1;
-        }
-
-        // ── Patch 5 & 6 helpers ─────────────────────────────────────────────────
+        // ── Patch 3 & 4 helpers ─────────────────────────────────────────────────
 
         // Capture the map BEFORE Impact() runs and destroys the structure.
         public static void ImpactPrefix(Thing __instance)
