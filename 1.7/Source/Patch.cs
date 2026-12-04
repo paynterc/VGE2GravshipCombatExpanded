@@ -148,11 +148,21 @@ namespace VGE2GravshipCombatExpanded
 
         // ── Patch 2: suppress draw on warplatform maps ──────────────────────────
 
-        // Skip rendering the pre-captured ship texture entirely while on a
-        // warplatform map. The ship will simply not be visible during approach.
+        // DrawAt has two phases:
+        //   1. capturedTexture.Texture == null  → returns early, renders nothing,
+        //      but schedules CaptureGravshipCoroutine (which populates pawnPositions).
+        //   2. capturedTexture.Texture != null  → renders the full interior texture.
+        //
+        // We must allow phase 1 through so the coroutine gets scheduled and pawns
+        // are generated. We only suppress phase 2 to hide the interior.
         public static bool DrawAtPrefix(LandingStructureBase __instance)
         {
-            return __instance.Map?.Parent is not MapParent_WarPlatform;
+            if (__instance.Map?.Parent is not MapParent_WarPlatform)
+                return true;
+
+            var tex = __instance.capturedTexture;
+            bool textureReady = tex != null && Traverse.Create(tex).Property("Texture").GetValue() != null;
+            return !textureReady; // allow when texture not ready; suppress once it would render
         }
 
         // ── Patch 3 & 4 helpers ─────────────────────────────────────────────────
