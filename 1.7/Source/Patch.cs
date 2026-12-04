@@ -30,7 +30,19 @@ namespace VGE2GravshipCombatExpanded
                     prefix: new HarmonyMethod(typeof(Patch_BlockMobileEnemyGravship), nameof(Patch_BlockMobileEnemyGravship.Prefix)));
             }
 
-            // Patch 2: skip the approach animation so the interior is never briefly visible
+            // Patch 2: suppress the pre-captured texture draw on warplatform maps entirely
+            var drawAt = AccessTools.Method(typeof(LandingStructureBase), "DrawAt");
+            if (drawAt == null)
+            {
+                Log.Warning("[VGE2GravshipCombatExpanded] Could not find LandingStructureBase.DrawAt — draw-suppress patch not applied.");
+            }
+            else
+            {
+                harmony.Patch(drawAt,
+                    prefix: new HarmonyMethod(typeof(Patch_FogEnemyGravshipInterior), nameof(Patch_FogEnemyGravshipInterior.DrawAtPrefix)));
+            }
+
+            // Patch 4: skip the approach animation so Impact() fires on the next tick
             var spawnSetup = AccessTools.Method(typeof(LandingStructureBase), "SpawnSetup");
             if (spawnSetup == null)
             {
@@ -146,7 +158,16 @@ namespace VGE2GravshipCombatExpanded
         // Map captured in the prefix, consumed in the postfix.
         private static Map? _pendingRefogMap;
 
-        // ── Patch 2: skip approach animation ────────────────────────────────────
+        // ── Patch 2: suppress draw on warplatform maps ──────────────────────────
+
+        // Skip rendering the pre-captured ship texture entirely while on a
+        // warplatform map. The ship will simply not be visible during approach.
+        public static bool DrawAtPrefix(LandingStructureBase __instance)
+        {
+            return __instance.Map?.Parent is not MapParent_WarPlatform;
+        }
+
+        // ── Patch 4: skip approach animation ────────────────────────────────────
 
         // Set ticksToImpact = 1 so the ship impacts on the very next tick,
         // giving the interior texture no time to be visible.
@@ -157,7 +178,7 @@ namespace VGE2GravshipCombatExpanded
             __instance.ticksToImpact = 1;
         }
 
-        // ── Patch 4 helpers ─────────────────────────────────────────────────────
+        // ── Patch 5 & 6 helpers ─────────────────────────────────────────────────
 
         // Capture the map BEFORE Impact() runs and destroys the structure.
         public static void ImpactPrefix(Thing __instance)
